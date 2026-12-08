@@ -2,8 +2,8 @@ export class SpoolModal {
   static renderSpoolForm(spool = null, filters = { brands: [], materials: [] }) {
     const s = spool || {};
     
-    const brandOptions = filters.brands.map(b => `<option value="${b}">`).join('');
-    const materialOptions = filters.materials.map(m => `<option value="${m}">`).join('');
+    const brandOptions = filters.brands.map(b => `<option value="${this.escapeHtml(b)}">`).join('');
+    const materialOptions = filters.materials.map(m => `<option value="${this.escapeHtml(m)}">`).join('');
 
     const colorHex = s.colorHex || '#2563eb'; // Default to a premium blue
     const currentWeight = s.remainingWeightG !== undefined ? s.remainingWeightG : 1000;

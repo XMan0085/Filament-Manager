@@ -93,6 +93,8 @@ class App {
   setupModalHandlers() {
     document.getElementById('addSpoolBtn')?.addEventListener('click', () => this.openEditModal(null));
     document.getElementById('globalLogPrintBtn')?.addEventListener('click', () => this.openPrintModal());
+    document.getElementById('printHistoryBtn')?.addEventListener('click', () => this.openPrintHistory());
+    document.getElementById('exportCsvBtn')?.addEventListener('click', () => this.exportInventoryCsv());
 
     document.getElementById('saveSpoolSubmitBtn')?.addEventListener('click', () => this.handleSaveSpoolForm());
     document.getElementById('submitPrintJobBtn')?.addEventListener('click', () => this.handleSubmitPrintJob());
@@ -141,10 +143,15 @@ class App {
     if (!id) return;
     const confirmed = await this.showDeleteConfirm(spoolLabel);
     if (confirmed) {
-      await StorageManager.deleteSpool(id);
+      const deleted = await StorageManager.deleteSpool(id);
+      if (!deleted) {
+        this.showToast('Could not delete the spool.', 'error');
+        return;
+      }
       await this.loadData();
       this.render();
       this.closeAllModals();
+      this.showToast('Spool deleted.');
     }
   }
 
@@ -372,7 +379,11 @@ class App {
       return;
     }
 
-    const weight = Number(formData.get('weightG')) || 0;
+    const weight = Number(formData.get('weightG'));
+    if (!Number.isFinite(weight) || weight < 0) {
+      this.showToast('Weight must be zero or greater.', 'error');
+      return;
+    }
     const existId = formData.get('id') || undefined;
     const existing = this.spools.find(s => s.id === existId);
 
@@ -389,11 +400,22 @@ class App {
       unsealedDate: formData.get('unsealedDate'),
       notes:       formData.get('notes')
     };
+    if (weight > spoolData.initialWeightG && !existing) {
+      spoolData.initialWeightG = weight;
+    }
+    if (existing && weight > existing.initialWeightG) {
+      spoolData.initialWeightG = weight;
+    }
 
-    await StorageManager.updateSpool(spoolData);
+    const saved = await StorageManager.updateSpool(spoolData);
+    if (!saved) {
+      this.showToast('Could not save the spool.', 'error');
+      return;
+    }
     this.closeAllModals();
     await this.loadData();
     this.render();
+    this.showToast(existId ? 'Spool updated.' : 'Spool added.');
   }
 
   /* ── Print Modal ── */
@@ -401,6 +423,8 @@ class App {
     const overlay = document.getElementById('logPrintModalOverlay');
     const form    = document.getElementById('printJobForm');
     if (form) form.reset();
+    const dateInput = form?.querySelector('[name="printDate"]');
+    if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
     this._renderSpoolSelection('');
     overlay?.classList.add('active');
 
@@ -465,8 +489,14 @@ class App {
     const form = document.getElementById('printJobForm');
     if (!form) return;
 
+    const printName = form.querySelector('[name="printName"]')?.value.trim();
+    if (!printName) {
+      this.showToast('Enter a print job name.', 'error');
+      return;
+    }
+
     const checked = [...form.querySelectorAll('input[name="spoolCheck"]:checked')];
-    if (!checked.length) { alert('Please select at least one spool.'); return; }
+    if (!checked.length) { this.showToast('Select at least one spool.', 'error'); return; }
 
     const deductions = [];
     let hasErr = false;
@@ -474,20 +504,107 @@ class App {
       const wi = form.querySelector(`input[name="weight_${cb.value}"]`);
       const w  = Number(wi?.value);
       if (!w || w <= 0) { hasErr = true; return; }
+      const spool = this.spools.find(s => s.id === cb.value);
+      if (spool && w > spool.remainingWeightG) { hasErr = true; return; }
       deductions.push({ id: cb.value, weightUsed: w });
     });
 
-    if (hasErr) { alert('Please enter a valid weight for all selected spools.'); return; }
+    if (hasErr) { this.showToast('Enter a valid weight that does not exceed the remaining filament.', 'error'); return; }
 
-    await StorageManager.deductWeights(deductions);
+    const metadata = {
+      printName,
+      printTime: form.querySelector('[name="printTime"]')?.value.trim() || '',
+      date: form.querySelector('[name="printDate"]')?.value || new Date().toISOString().slice(0, 10),
+      notes: form.querySelector('[name="printNotes"]')?.value.trim() || ''
+    };
+    const result = await StorageManager.deductWeights(deductions, metadata);
+    if (!result?.success) {
+      this.showToast('Could not log the print job. No weights were changed.', 'error');
+      return;
+    }
     this.closeAllModals();
     await this.loadData();
     this.render();
+    this.showToast(`Logged "${printName}" and deducted ${deductions.reduce((sum, item) => sum + item.weightUsed, 0)}g.`);
   }
 
   closeAllModals() {
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active'));
     document.getElementById('saveValidationMsg')?.remove();
+  }
+
+  showToast(message, type = 'success') {
+    let container = document.getElementById('toastContainer');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toastContainer';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
+    }
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 4000);
+  }
+
+  async openPrintHistory() {
+    const jobs = await StorageManager.getPrintJobs();
+    const body = document.getElementById('printHistoryModalBody');
+    if (!body) return;
+
+    if (!jobs.length) {
+      body.innerHTML = '<div class="empty-state"><div class="empty-state-icon">🖨️</div><h3>No print jobs logged</h3><p>Logged prints will appear here.</p></div>';
+    } else {
+      body.innerHTML = `
+        <div class="print-history-list">
+          ${jobs.map(job => `
+            <div class="print-history-row">
+              <div>
+                <strong>${this._esc(job.printName)}</strong>
+                <div class="print-history-meta">${this._esc(job.date)} · ${this._esc(job.printTime || 'Duration not set')}</div>
+                <div class="print-history-meta">${this._esc(job.spoolName)} · ${job.weightUsedG}g used</div>
+                ${job.notes ? `<div class="print-history-note">${this._esc(job.notes)}</div>` : ''}
+              </div>
+              <button class="btn btn-secondary btn-sm print-history-delete" data-job-id="${this._esc(job.id)}" title="Restore filament and delete this record">Undo</button>
+            </div>
+          `).join('')}
+        </div>`;
+      body.querySelectorAll('.print-history-delete').forEach(button => {
+        button.addEventListener('click', async () => {
+          const deleted = await StorageManager.deletePrintJob(button.dataset.jobId);
+          if (!deleted) {
+            this.showToast('Could not undo this print job.', 'error');
+            return;
+          }
+          await this.loadData();
+          this.render();
+          await this.openPrintHistory();
+          this.showToast('Print undone and filament restored.');
+        });
+      });
+    }
+    document.getElementById('printHistoryModalOverlay')?.classList.add('active');
+  }
+
+  exportInventoryCsv() {
+    const headers = ['Brand', 'Material', 'Name', 'Color', 'Initial Weight (g)', 'Remaining Weight (g)', 'Nozzle Temp', 'Bed Temp', 'Date Opened', 'Notes'];
+    const rows = this.spools.map(spool => [
+      spool.brand, spool.material, spool.name, spool.colorHex,
+      spool.initialWeightG, spool.remainingWeightG, spool.nozzleTemp,
+      spool.bedTemp, spool.unsealedDate, spool.notes
+    ]);
+    const csv = [headers, ...rows].map(row => row.map(value => {
+      const text = value == null ? '' : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    }).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `filament-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Exported ${rows.length} spools.`);
   }
 
   /* ── Helpers ── */

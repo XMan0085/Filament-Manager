@@ -18,6 +18,8 @@
         <span class="brand-text">Filament<span class="brand-accent">Manager</span></span>
       </div>
       <div class="header-actions">
+        <button id="exportCsvBtn" class="btn btn-secondary" title="Export inventory">Export CSV</button>
+        <button id="printHistoryBtn" class="btn btn-secondary" title="Print history">Print History</button>
         <button id="themeToggleBtn" class="btn btn-secondary btn-icon" title="Toggle Theme">🌙</button>
       </div>
     </div>
@@ -159,6 +161,22 @@
                    placeholder="e.g. Dragon Articulation v2" required>
           </div>
 
+          <div class="form-grid" style="margin-bottom:1.25rem;">
+            <div class="form-group">
+              <label>Print Date</label>
+              <input type="date" name="printDate" class="form-control">
+            </div>
+            <div class="form-group">
+              <label>Print Duration</label>
+              <input type="text" name="printTime" class="form-control" placeholder="e.g. 2h 15m">
+            </div>
+          </div>
+
+          <div class="form-group full-width" style="margin-bottom:1.25rem;">
+            <label>Notes <span style="font-weight:400; color:var(--text-muted);">(Optional)</span></label>
+            <textarea name="printNotes" class="form-control" rows="2" placeholder="e.g. 0.2mm layer height"></textarea>
+          </div>
+
           <div class="form-group full-width" style="margin-bottom:1.25rem;">
             <label>Search Filament</label>
             <input type="text" id="printSpoolSearch" class="form-control" placeholder="🔍 Search spool brand, material or title...">
@@ -176,6 +194,17 @@
         <button class="btn btn-secondary close-modal-btn">Cancel</button>
         <button class="btn btn-primary" id="submitPrintJobBtn">✅ Deduct Filament</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ════════════ PRINT HISTORY MODAL ════════════ -->
+  <div class="modal-overlay" id="printHistoryModalOverlay">
+    <div class="modal-content" style="max-width:760px;">
+      <div class="modal-header">
+        <h2>Print History</h2>
+        <button class="close-modal-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="printHistoryModalBody"></div>
     </div>
   </div>
 
