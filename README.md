@@ -137,6 +137,17 @@ Seeded with **7 sample spools** (including 2 empty spools):
 
 ## 🐛 Bug Fixes & Changelog
 
+### Latest — Data Integrity, Print History & CSV Export
+- **Fixed**: Saving a zero-remaining spool now correctly preserves `0g` instead of resetting it to `1000g`.
+- **Fixed**: Editing a spool no longer lowers or incorrectly resets its initial/full-spool weight.
+- **Fixed**: Print deductions now validate the selected spool, job name, and remaining weight before changing the database.
+- **Fixed**: Print deductions and print-history records are committed atomically.
+- **New**: Print History modal records print name, date, duration, notes, spool, and grams used.
+- **New**: Print History supports Undo, which restores used filament and removes the history record.
+- **New**: Inventory CSV export button downloads the current inventory with quoted, spreadsheet-safe values.
+- **New**: Success and error feedback is displayed with an in-app toast notification.
+- **Improved**: Added API health and print-history endpoints, database migration support, and stricter server-side weight validation.
+
 ### v1.4 — Modal Auto-Adjustment & Smooth Scrolling Fix
 - **Fixed**: Filament details and modal scrolling issues on resized browser tabs / smaller screens.
 - **Architecture**:

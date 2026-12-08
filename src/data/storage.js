@@ -41,14 +41,18 @@ export class StorageManager {
     }
   }
 
-  static async deductWeights(deductions) {
+  static async deductWeights(deductions, metadata = {}) {
     try {
       const res = await fetch(`${API_BASE}/spools/deduct`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deductions })
+        body: JSON.stringify({ deductions, ...metadata })
       });
-      return res.ok;
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to log print job');
+      }
+      return await res.json();
     } catch (e) {
       console.error('Error deducting weights', e);
       return false;
@@ -63,6 +67,29 @@ export class StorageManager {
     } catch (e) {
       console.error('Error loading filters from API', e);
       return { brands: [], materials: [] };
+    }
+  }
+
+  static async getPrintJobs() {
+    try {
+      const res = await fetch(`${API_BASE}/print-jobs`);
+      if (!res.ok) throw new Error('Failed to fetch print history');
+      return await res.json();
+    } catch (e) {
+      console.error('Error loading print history', e);
+      return [];
+    }
+  }
+
+  static async deletePrintJob(jobId) {
+    try {
+      const res = await fetch(`${API_BASE}/print-jobs/${encodeURIComponent(jobId)}`, {
+        method: 'DELETE'
+      });
+      return res.ok;
+    } catch (e) {
+      console.error('Error deleting print job', e);
+      return false;
     }
   }
 }
